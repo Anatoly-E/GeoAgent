@@ -1,213 +1,139 @@
 import 'package:flutter/material.dart';
 
-import '../data/demo_attractions.dart';
+import '../data/attraction_repository.dart';
+import '../models/attraction.dart';
+import '../models/start_location.dart';
+import '../services/planner.dart';
+import '../widgets/geo_map.dart';
 import 'attraction_screen.dart';
 
 class RouteScreen extends StatefulWidget {
   const RouteScreen({
     super.key,
     required this.startLocation,
-    required this.query,
+    required this.selection,
+    this.walk,
   });
 
-  final String startLocation;
-  final String query;
+  final StartLocation startLocation;
+  final Selection selection;
+  final Walk? walk;
 
   @override
   State<RouteScreen> createState() => _RouteScreenState();
 }
 
 class _RouteScreenState extends State<RouteScreen> {
-  int? _selectedPoint;
-
-  void _selectPoint(int index) {
-    setState(() {
-      _selectedPoint = index;
-    });
-  }
-
+  Attraction? selected;
   @override
   Widget build(BuildContext context) {
+    final items = widget.selection.items;
+    final choice = selected;
+    final walk = widget.walk;
+    final showTiles = CatalogScope.of(context).showTiles;
     return Scaffold(
-      appBar: AppBar(title: const Text('GeoAgent')),
+      appBar: AppBar(
+        title: const Text('GeoAgent'),
+        actions: [
+          TextButton.icon(
+            icon: const Icon(Icons.format_list_numbered),
+            label: const Text('Места'),
+            onPressed: () async {
+              final item = await showModalBottomSheet<Attraction>(
+                context: context,
+                showDragHandle: true,
+                builder: (sheet) => SafeArea(
+                  child: ListView(
+                    shrinkWrap: true,
+                    children: [
+                      ListTile(
+                        leading: const Icon(
+                          Icons.location_on,
+                          color: Color(0xff087246),
+                        ),
+                        title: Text(widget.startLocation.caption),
+                      ),
+                      for (final (index, place) in items.indexed)
+                        ListTile(
+                          leading: CircleAvatar(child: Text('${index + 1}')),
+                          title: Text(place.name),
+                          selected: choice == place,
+                          onTap: () => Navigator.pop(sheet, place),
+                        ),
+                    ],
+                  ),
+                ),
+              );
+              if (mounted && item != null) {
+                setState(() => selected = item);
+              }
+            },
+          ),
+        ],
+      ),
       body: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 430),
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Маршрут построен',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
-                ),
-
-                const SizedBox(height: 12),
-
-                Text(
-                  'Старт: ${widget.startLocation}',
-                  style: const TextStyle(color: Colors.blueGrey),
-                ),
-
-                const SizedBox(height: 20),
-
-                Expanded(
-                  child: Container(
-                    width: double.infinity,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFDDECE7),
-                      borderRadius: BorderRadius.circular(16),
+          constraints: const BoxConstraints(maxWidth: 960),
+          child: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: LayoutBuilder(
+                builder: (context, box) => ListView(
+                  children: [
+                    Text(
+                      walk == null
+                          ? 'Достопримечательности Таганрога'
+                          : '${(walk.meters / 1000).toStringAsFixed(2)} км · ${(walk.seconds / 60).ceil()} мин пешком',
+                      style: Theme.of(context).textTheme.titleLarge,
                     ),
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        final points = [
-                          const Offset(0.15, 0.80),
-                          const Offset(0.32, 0.65),
-                          const Offset(0.48, 0.44),
-                          const Offset(0.70, 0.32),
-                          const Offset(0.84, 0.16),
-                        ];
-
-                        return Stack(
-                          children: [
-                            CustomPaint(
-                              size: Size(
-                                constraints.maxWidth,
-                                constraints.maxHeight,
-                              ),
-                              painter: _RoutePainter(points),
-                            ),
-
-                            ...List.generate(points.length, (index) {
-                              final point = points[index];
-
-                              final left = point.dx * constraints.maxWidth - 13;
-                              final top = point.dy * constraints.maxHeight - 13;
-
-                              return Positioned(
-                                left: left,
-                                top: top,
-                                child: GestureDetector(
-                                  onTap: () {
-                                    if (index == 0) {
-                                      ScaffoldMessenger.of(context)
-                                          .showSnackBar(
-                                            const SnackBar(
-                                              content: Text(
-                                                'Начальная точка маршрута',
-                                              ),
-                                            ),
-                                          );
-                                    } else {
-                                      _selectPoint(index - 1);
-                                    }
-                                  },
-                                  child: Container(
-                                    width: 26,
-                                    height: 26,
-                                    decoration: BoxDecoration(
-                                      color: index == 0
-                                          ? const Color(0xFF369474)
-                                          : const Color(0xFF227FAF),
-                                      shape: BoxShape.circle,
-                                      border: Border.all(
-                                        color: Colors.white,
-                                        width: 3,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              );
-                            }),
-                          ],
-                        );
-                      },
+                    Text('Объектов на карте: ${items.length}'),
+                    Text(
+                      walk == null
+                          ? 'Зелёный маркер — старт'
+                          : '${walk.saved ? 'Сохранённый путь' : 'Пешком'} · OSRM / FOSSGIS · без времени осмотра',
                     ),
-                  ),
-                ),
-
-                const SizedBox(height: 16),
-
-                const Text(
-                  '4 достопримечательности · пешком',
-                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
-                ),
-
-                const SizedBox(height: 10),
-
-                if (_selectedPoint != null)
-                  Text(
-                    'Выбрано: ${demoAttractions[_selectedPoint!].name}',
-                    style: const TextStyle(
-                      color: Color(0xFF227FAF),
-                      fontWeight: FontWeight.w600,
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      height: (box.maxHeight - 205).clamp(245.0, 900.0),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(16),
+                        child: GeoMap(
+                          items: items,
+                          start: widget.startLocation.point,
+                          path: walk?.path ?? const [],
+                          showTiles: showTiles,
+                          selected: choice,
+                          onSelect: (item) => setState(() => selected = item),
+                        ),
+                      ),
                     ),
-                  )
-                else
-                  const Text(
-                    'Выберите точку на схеме маршрута',
-                    style: TextStyle(color: Colors.blueGrey),
-                  ),
-
-                const SizedBox(height: 16),
-
-                FilledButton(
-                  onPressed: _selectedPoint == null
-                      ? null
-                      : () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (context) => AttractionScreen(
-                                attraction: demoAttractions[_selectedPoint!],
+                    const SizedBox(height: 10),
+                    Text(
+                      choice?.name ?? 'Выберите место на карте',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 8),
+                    FilledButton(
+                      onPressed: choice == null
+                          ? null
+                          : () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) =>
+                                    AttractionScreen(attraction: choice),
                               ),
                             ),
-                          );
-                        },
-                  child: const Text('Открыть описание объекта'),
+                      child: const Text('Открыть описание объекта'),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ),
       ),
     );
   }
-}
-
-class _RoutePainter extends CustomPainter {
-  const _RoutePainter(this.points);
-
-  final List<Offset> points;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = const Color(0xFF227FAF)
-      ..strokeWidth = 5
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round
-      ..style = PaintingStyle.stroke;
-
-    final path = Path();
-
-    for (int i = 0; i < points.length; i++) {
-      final position = Offset(
-        points[i].dx * size.width,
-        points[i].dy * size.height,
-      );
-
-      if (i == 0) {
-        path.moveTo(position.dx, position.dy);
-      } else {
-        path.lineTo(position.dx, position.dy);
-      }
-    }
-
-    canvas.drawPath(path, paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant _RoutePainter oldDelegate) => false;
 }

@@ -1,7 +1,8 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
+import '../models/start_location.dart';
+import '../services/planner.dart';
+import '../data/attraction_repository.dart';
 import 'route_screen.dart';
 
 class ProcessingScreen extends StatefulWidget {
@@ -9,179 +10,146 @@ class ProcessingScreen extends StatefulWidget {
     super.key,
     required this.startLocation,
     required this.query,
+    this.router,
   });
-
-  final String startLocation;
+  final StartLocation startLocation;
   final String query;
-
+  final WalkingRouter? router;
   @override
   State<ProcessingScreen> createState() => _ProcessingScreenState();
 }
 
 class _ProcessingScreenState extends State<ProcessingScreen> {
-  int _completedSteps = 0;
-  Timer? _timer;
-
-  final List<String> _steps = const [
-    'Интерпретация запроса',
-    'Подбор исторических объектов',
-    'Расчёт пешеходного маршрута',
-    'Проверка результата',
-  ];
-
+  late Future<Selection> result;
+  bool busy = false;
+  bool failed = false;
   @override
-  void initState() {
-    super.initState();
-    _startProcessing();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    result = load();
   }
 
-  void _startProcessing() {
-    _timer = Timer.periodic(const Duration(milliseconds: 650), (timer) {
-      if (!mounted) return;
-
-      setState(() {
-        _completedSteps++;
-      });
-
-      if (_completedSteps >= _steps.length) {
-        timer.cancel();
-      }
-    });
+  Future<Selection> load() async {
+    final catalog = await CatalogScope.of(context).repository.load();
+    return selectPlaces(widget.query, catalog, widget.startLocation.point);
   }
 
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final isCompleted = _completedSteps >= _steps.length;
-
-    return Scaffold(
-      appBar: AppBar(title: const Text('GeoAgent')),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 430),
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'GeoAgent обрабатывает запрос',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
-                ),
-
-                const SizedBox(height: 12),
-
-                Text(
-                  widget.query,
-                  style: const TextStyle(color: Colors.blueGrey, fontSize: 14),
-                ),
-
-                const SizedBox(height: 24),
-
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFEBF5F8),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Column(
-                    children: List.generate(_steps.length, (index) {
-                      final completed = index < _completedSteps;
-                      final active = index == _completedSteps;
-
-                      return Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        child: Row(
-                          children: [
-                            if (completed)
-                              const Icon(
-                                Icons.check_circle,
-                                color: Color(0xFF369474),
-                              )
-                            else if (active)
-                              const SizedBox(
-                                width: 24,
-                                height: 24,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2.5,
-                                ),
-                              )
-                            else
-                              const Icon(
-                                Icons.radio_button_unchecked,
-                                color: Colors.blueGrey,
-                              ),
-
-                            const SizedBox(width: 14),
-
-                            Expanded(
-                              child: Text(
-                                '${index + 1}. ${_steps[index]}',
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: completed || active
-                                      ? FontWeight.w600
-                                      : FontWeight.normal,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    }),
-                  ),
-                ),
-
-                const SizedBox(height: 24),
-
-                if (isCompleted) ...[
-                  const Row(
-                    children: [
-                      Icon(
-                        Icons.check_circle_outline,
-                        color: Color(0xFF369474),
-                      ),
-                      SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Демонстрационная обработка завершена',
-                          style: TextStyle(
-                            color: Color(0xFF369474),
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-
-                  const SizedBox(height: 20),
-
-                  FilledButton(
-                    onPressed: () {
-                      Navigator.pushReplacement(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => RouteScreen(
-                            startLocation: widget.startLocation,
-                            query: widget.query,
-                          ),
-                        ),
-                      );
-                    },
-                    child: const Text('Посмотреть результат'),
-                  ),
-                ],
-              ],
-            ),
-          ),
+  void open(Selection selection, [Walk? walk]) {
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(
+        builder: (_) => RouteScreen(
+          startLocation: widget.startLocation,
+          selection: selection,
+          walk: walk,
         ),
       ),
     );
   }
+
+  Future<void> buildWalk(Selection selection) async {
+    setState(() {
+      busy = true;
+      failed = false;
+    });
+    try {
+      final walk = await (widget.router?.calculate ?? walkingRoute)([
+        widget.startLocation.point,
+        ...selection.items.map((a) => a.point),
+      ]);
+      if (mounted) {
+        open(selection, walk);
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          failed = true;
+          busy = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Подбор мест')),
+    body: SafeArea(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: FutureBuilder<Selection>(
+            future: result,
+            builder: (context, snapshot) {
+              if (snapshot.hasError) {
+                return TextButton(
+                  onPressed: () => setState(() {
+                    result = load();
+                  }),
+                  child: const Text('Не удалось загрузить каталог. Повторить'),
+                );
+              }
+              final selection = snapshot.data;
+              if (selection == null) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              return ListView(
+                padding: const EdgeInsets.all(20),
+                children: [
+                  Text(
+                    widget.query,
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(widget.startLocation.caption),
+                  const Divider(height: 28),
+                  if (selection.items.isEmpty)
+                    const Text(
+                      'Совпадений нет. Попробуйте «Музеи», «Архитектура» или «Все места».',
+                    )
+                  else ...[
+                    Text(
+                      selection.reason,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const Text(
+                      'Приоритет у совпадений по теме, затем у ближайшего места по прямой.',
+                    ),
+                    for (final (index, item) in selection.items.indexed)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: CircleAvatar(child: Text('${index + 1}')),
+                        title: Text(item.name),
+                      ),
+                    const Divider(),
+                    const Text(
+                      'Для расчёта пути координаты старта и мест будут отправлены на routing.openstreetmap.de (OSRM).',
+                    ),
+                    const SizedBox(height: 10),
+                    if (failed)
+                      const Text(
+                        'Не удалось рассчитать путь. Повторите попытку или откройте карту мест.',
+                      ),
+                    FilledButton(
+                      onPressed: busy ? null : () => buildWalk(selection),
+                      child: Text(
+                        busy ? 'Рассчитываем путь…' : 'Построить маршрут',
+                      ),
+                    ),
+                    OutlinedButton(
+                      onPressed: busy ? null : () => open(selection),
+                      child: const Text('Показать места без маршрута'),
+                    ),
+                  ],
+                  TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Изменить запрос'),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    ),
+  );
 }

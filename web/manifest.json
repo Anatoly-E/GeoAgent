@@ -1,11 +1,11 @@
 {
-    "name": "geoagent",
-    "short_name": "geoagent",
+    "name": "GeoAgent",
+    "short_name": "GeoAgent",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#227FAF",
+    "theme_color": "#227FAF",
+    "description": "Пешеходные прогулки по историческому центру Таганрога",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

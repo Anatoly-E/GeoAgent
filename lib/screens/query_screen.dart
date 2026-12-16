@@ -1,3 +1,5 @@
+import '../models/start_location.dart';
+
 import 'package:flutter/material.dart';
 
 import 'processing_screen.dart';
@@ -5,7 +7,7 @@ import 'processing_screen.dart';
 class QueryScreen extends StatefulWidget {
   const QueryScreen({super.key, required this.startLocation});
 
-  final String startLocation;
+  final StartLocation startLocation;
 
   @override
   State<QueryScreen> createState() => _QueryScreenState();
@@ -60,21 +62,21 @@ class _QueryScreenState extends State<QueryScreen> {
                 ),
                 const SizedBox(height: 20),
 
-                Container(
-                  height: 220,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFDDECE7),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: const Center(
-                    child: Icon(
-                      Icons.map_outlined,
-                      size: 72,
-                      color: Color(0xFF227FAF),
-                    ),
-                  ),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final example in [
+                      'Три места Чехова',
+                      'Музеи',
+                      'Архитектура',
+                      'Все места',
+                    ])
+                      ActionChip(
+                        label: Text(example),
+                        onPressed: () => _controller.text = example,
+                      ),
+                  ],
                 ),
-
                 const SizedBox(height: 24),
 
                 Row(
@@ -83,7 +85,7 @@ class _QueryScreenState extends State<QueryScreen> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Начальная точка: ${widget.startLocation}',
+                        'Начальная точка: ${widget.startLocation.caption}',
                         style: const TextStyle(color: Colors.blueGrey),
                       ),
                     ),
@@ -115,7 +117,7 @@ class _QueryScreenState extends State<QueryScreen> {
 
                 FilledButton(
                   onPressed: _buildRoute,
-                  child: const Text('Построить маршрут'),
+                  child: const Text('Подобрать места'),
                 ),
               ],
             ),

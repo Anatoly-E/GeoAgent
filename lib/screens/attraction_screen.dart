@@ -14,46 +14,21 @@ class AttractionScreen extends StatelessWidget {
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 430),
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                const Icon(
+                  Icons.museum_outlined,
+                  size: 48,
+                  color: Color(0xff227faf),
+                ),
+                const SizedBox(height: 16),
                 Text(
                   attraction.name,
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: Theme.of(context).textTheme.headlineSmall,
                 ),
-
-                const SizedBox(height: 20),
-
-                Expanded(
-                  child: Container(
-                    width: double.infinity,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEBF5F8),
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: const Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          Icons.museum_outlined,
-                          size: 72,
-                          color: Color(0xFF227FAF),
-                        ),
-                        SizedBox(height: 12),
-                        Text(
-                          'Фотография объекта',
-                          style: TextStyle(color: Colors.blueGrey),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-
                 const SizedBox(height: 24),
 
                 Text(
@@ -71,12 +46,19 @@ class AttractionScreen extends StatelessWidget {
                   style: const TextStyle(
                     fontSize: 15,
                     height: 1.5,
-                    color: Colors.blueGrey,
+                    color: Color(0xff394e5a),
                   ),
                 ),
 
                 const SizedBox(height: 24),
 
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final tag in attraction.tags) Chip(label: Text(tag)),
+                  ],
+                ),
+                const SizedBox(height: 16),
                 FilledButton(
                   style: FilledButton.styleFrom(
                     backgroundColor: const Color(0xFF369474),
